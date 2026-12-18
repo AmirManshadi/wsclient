@@ -96,8 +96,9 @@ Options:
   -h, --help                   Show this help.
 
 Handshake headers (Upgrade, Connection, Sec-WebSocket-Key,
-Sec-WebSocket-Version, Sec-WebSocket-Extensions) are managed automatically
-and cannot be set with -H. Use a ws:// or wss:// URL; credentials belong in
+Sec-WebSocket-Version, Sec-WebSocket-Extensions) and request framing headers
+(Content-Length, Transfer-Encoding, Trailer) are managed automatically and
+cannot be set with -H. Use a ws:// or wss:// URL; credentials belong in
 headers, not in the URL.
 
 Examples:

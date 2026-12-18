@@ -13,15 +13,20 @@ import (
 // adds to the WebSocket upgrade request when no User-Agent header is supplied.
 const defaultUserAgent = "Go-http-client/1.1"
 
-// Handshake headers added by the WebSocket dialer. Accepting them from the
-// user would either be ignored or rejected by the dialer, so they are refused
-// up front with a clearer error.
-var managedHandshakeHeaders = map[string]struct{}{
+// Headers managed by the WebSocket dialer or net/http's request writer.
+// Accepting them from the user would either be dropped or rejected during the
+// handshake, so they are refused up front with a clearer error.
+var managedHeaders = map[string]struct{}{
+	// WebSocket handshake
 	"upgrade":                  {},
 	"connection":               {},
 	"sec-websocket-key":        {},
 	"sec-websocket-version":    {},
 	"sec-websocket-extensions": {},
+	// HTTP request framing
+	"content-length":    {},
+	"transfer-encoding": {},
+	"trailer":           {},
 }
 
 // parseHeaders turns repeatable "Name: Value" flag values into request
@@ -50,8 +55,8 @@ func parseHeaders(values []string) (http.Header, error) {
 
 		canonical := http.CanonicalHeaderKey(name)
 		lower := strings.ToLower(canonical)
-		if _, managed := managedHandshakeHeaders[lower]; managed {
-			return nil, fmt.Errorf("header %q is managed by the WebSocket handshake and cannot be set", canonical)
+		if _, managed := managedHeaders[lower]; managed {
+			return nil, fmt.Errorf("header %q is managed automatically and cannot be set", canonical)
 		}
 
 		if lower == "host" {

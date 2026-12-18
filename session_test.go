@@ -186,6 +186,9 @@ func TestRunEchoDisplaysSectionsInOrder(t *testing.T) {
 	if gotValues := req.header.Values("X-Test"); strings.Join(gotValues, ",") != "value,second" {
 		t.Errorf("server saw X-Test %q, want [value second]", gotValues)
 	}
+	if gotUA := req.header.Get("User-Agent"); gotUA != defaultUserAgent {
+		t.Errorf("server saw User-Agent %q, want %q", gotUA, defaultUserAgent)
+	}
 }
 
 func TestRunHandshakeFailureShowsResponseHeadersAndBody(t *testing.T) {

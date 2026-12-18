@@ -33,6 +33,29 @@ func TestRunHelp(t *testing.T) {
 	}
 }
 
+func TestParseFlagsHeaderAliasesAndDefaults(t *testing.T) {
+	cfg, help, err := parseFlags([]string{
+		"-H", "X-One: 1",
+		"--header", "X-Two: 2",
+		"ws://example.com/chat",
+	})
+	if err != nil {
+		t.Fatalf("parseFlags() error = %v", err)
+	}
+	if help {
+		t.Fatal("parseFlags() help = true, want false")
+	}
+	if cfg.timeout != defaultHandshakeTimeout {
+		t.Errorf("timeout = %s, want %s", cfg.timeout, defaultHandshakeTimeout)
+	}
+	if cfg.rawURL != "ws://example.com/chat" {
+		t.Errorf("rawURL = %q, want ws://example.com/chat", cfg.rawURL)
+	}
+	if got := strings.Join(cfg.rawHeaders, "|"); got != "X-One: 1|X-Two: 2" {
+		t.Errorf("rawHeaders = %q, want [X-One: 1 X-Two: 2]", got)
+	}
+}
+
 func TestRunUsageErrors(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -84,7 +107,12 @@ func TestRunUsageErrors(t *testing.T) {
 		{
 			name:    "handshake-managed header",
 			args:    []string{"-H", "Upgrade: websocket", "ws://example.com"},
-			wantErr: "managed by the WebSocket handshake",
+			wantErr: "managed automatically",
+		},
+		{
+			name:    "framing header",
+			args:    []string{"-H", "Content-Length: 5", "ws://example.com"},
+			wantErr: "managed automatically",
 		},
 		{
 			name:    "empty host header",
@@ -142,6 +170,7 @@ func TestRunAppliesHostUserAgentAndCustomHeaders(t *testing.T) {
 		"-H", "User-Agent:",
 		"-H", "Origin: https://client.example",
 		"-H", "Cookie: session=abc",
+		"-H", "Sec-WebSocket-Protocol: chat",
 		baseURL + "/headers",
 	}, strings.NewReader(""), &out, &errOut)
 
@@ -159,10 +188,14 @@ func TestRunAppliesHostUserAgentAndCustomHeaders(t *testing.T) {
 		"Cookie: session=abc\n" +
 		"Origin: https://client.example\n" +
 		"Sec-WebSocket-Key: <generated>\n" +
+		"Sec-WebSocket-Protocol: chat\n" +
 		"Sec-WebSocket-Version: 13\n" +
 		"Upgrade: websocket\n\n"
 	if !strings.Contains(out.String(), wantRequestSection) {
 		t.Errorf("stdout missing overridden request headers section.\nwant:\n%s\ngot:\n%s", wantRequestSection, out.String())
+	}
+	if strings.Contains(out.String(), "Sec-Websocket-Protocol") {
+		t.Errorf("stdout should use the conventional Sec-WebSocket-Protocol spelling:\n%s", out.String())
 	}
 	if strings.Contains(out.String(), "User-Agent") {
 		t.Errorf("stdout should omit a blank User-Agent header:\n%s", out.String())
@@ -180,5 +213,8 @@ func TestRunAppliesHostUserAgentAndCustomHeaders(t *testing.T) {
 	}
 	if got := req.header.Get("Cookie"); got != "session=abc" {
 		t.Errorf("server saw Cookie %q, want session=abc", got)
+	}
+	if got := req.header.Get("Sec-Websocket-Protocol"); got != "chat" {
+		t.Errorf("server saw Sec-Websocket-Protocol %q, want chat", got)
 	}
 }
