@@ -1,0 +1,13 @@
+# Build output
+/wsclient
+/wsclient.exe
+
+# Test and coverage artifacts
+*.test
+*.out
+coverage.*
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/
