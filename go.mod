@@ -1,4 +1,4 @@
-module wsclient
+module wsc
 
 go 1.27.1
 

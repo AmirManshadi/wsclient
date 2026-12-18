@@ -1,6 +1,6 @@
 # Build output
-/wsclient
-/wsclient.exe
+/wsc
+/wsc.exe
 
 # Test and coverage artifacts
 *.test

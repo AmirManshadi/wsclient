@@ -93,7 +93,7 @@ func waitResult(t *testing.T, results <-chan runResult, timeout time.Duration) r
 	case result := <-results:
 		return result
 	case <-time.After(timeout):
-		t.Fatalf("timed out after %s waiting for wsclient to exit", timeout)
+		t.Fatalf("timed out after %s waiting for wsc to exit", timeout)
 		return runResult{}
 	}
 }

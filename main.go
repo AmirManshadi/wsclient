@@ -50,7 +50,7 @@ func (h *headerFlags) Set(value string) error {
 // parseFlags parses CLI flags. It returns help=true when the user asked for
 // usage instead of returning an error.
 func parseFlags(args []string) (cfg config, help bool, err error) {
-	fs := flag.NewFlagSet("wsclient", flag.ContinueOnError)
+	fs := flag.NewFlagSet("wsc", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {}
 
@@ -84,10 +84,10 @@ func parseFlags(args []string) (cfg config, help bool, err error) {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprint(w, `Usage: wsclient [options] [ws://host/path]
+	fmt.Fprint(w, `Usage: wsc [options] [ws://host/path]
 
 Connects to a WebSocket server and sends each line read from standard input
-as one plain-text message. If no URL is supplied, wsclient prompts for one.
+as one plain-text message. If no URL is supplied, wsc prompts for one.
 End the input (Ctrl+D) or press Ctrl+C to close the connection gracefully.
 
 Options:
@@ -102,9 +102,9 @@ cannot be set with -H. Use a ws:// or wss:// URL; credentials belong in
 headers, not in the URL.
 
 Examples:
-  wsclient ws://localhost:8080/chat
-  wsclient -H 'Authorization: Bearer TOKEN' -H 'X-Request-Id: 42' wss://example.com/ws
-  printf 'hello\n' | wsclient -H 'X-Trace: demo' ws://localhost:8080/echo
+  wsc ws://localhost:8080/chat
+  wsc -H 'Authorization: Bearer TOKEN' -H 'X-Request-Id: 42' wss://example.com/ws
+  printf 'hello\n' | wsc -H 'X-Trace: demo' ws://localhost:8080/echo
 `)
 }
 
@@ -112,7 +112,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	cfg, help, err := parseFlags(args)
 	if err != nil {
 		fmt.Fprintf(errOut, "Error: %v\n", err)
-		fmt.Fprintln(errOut, "Run 'wsclient -h' for usage.")
+		fmt.Fprintln(errOut, "Run 'wsc -h' for usage.")
 		return 2
 	}
 	if help {

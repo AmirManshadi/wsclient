@@ -1,30 +1,32 @@
-# wsclient
+# wsc
 
 A small command-line WebSocket client written in Go. It connects to a `ws://` or `wss://` URL, displays the request headers it sends, and prints the server's response headers and incoming messages in separate sections. Every line you type is sent as one plain-text WebSocket message.
 
 There is no GUI or TUI: it is a plain stdin/stdout program that also works with piped input.
 
-## Build
+## Install
 
-Requires Go 1.27.1 or newer.
-
-```bash
-go build -o wsclient .
-```
-
-To put it on your `PATH` instead:
+Requires Go 1.27.1 or newer. From the project directory:
 
 ```bash
 go install .
 ```
 
+This installs the `wsc` command into `go env GOBIN` (or `GOPATH/bin` when `GOBIN` is unset). Make sure that directory is on your `PATH`.
+
+To build a local copy instead:
+
+```bash
+go build -o wsc .
+```
+
 ## Usage
 
 ```text
-wsclient [options] [ws://host/path]
+wsc [options] [ws://host/path]
 ```
 
-If no URL is provided on the command line, `wsclient` prompts for one. Flags must come before the URL argument.
+If no URL is provided on the command line, `wsc` prompts for one. Flags must come before the URL argument.
 
 | Option | Description |
 | --- | --- |
@@ -36,32 +38,32 @@ Examples:
 
 ```bash
 # Connect and type messages interactively; Ctrl+D (or Ctrl+C) disconnects.
-./wsclient ws://localhost:8080/echo
+wsc ws://localhost:8080/echo
 
 # Configure request headers.
-./wsclient \
+wsc \
   -H 'Authorization: Bearer TOKEN' \
   -H 'Origin: https://example.com' \
   -H 'X-Request-Id: 42' \
   wss://example.com/ws
 
 # Pipe input: each line is one text message.
-printf 'hello\nsecond message\n' | ./wsclient ws://localhost:8080/echo
+printf 'hello\nsecond message\n' | wsc ws://localhost:8080/echo
 
 # Omit the URL to be prompted for it.
-./wsclient -H 'X-Trace: demo'
+wsc -H 'X-Trace: demo'
 ```
 
 ## Output
 
-`wsclient` always uses three distinct sections:
+`wsc` always uses three distinct sections:
 
 1. **Request Headers** — the HTTP upgrade request that will be sent.
 2. **Response Headers** — the HTTP status line and headers returned by the server, including on a rejected handshake (for example `HTTP/1.1 401 Unauthorized`).
 3. **Response** — WebSocket messages from the server. Text messages are printed as `Response (text)`. Binary messages are shown as `Response (binary, N bytes)` with a hex dump. If a handshake is rejected, any HTTP error body is shown separately as `Response (HTTP body)`.
 
 ```text
-$ ./wsclient -H 'Authorization: Bearer secret' -H 'X-Trace: demo' ws://localhost:8080/echo
+$ wsc -H 'Authorization: Bearer secret' -H 'X-Trace: demo' ws://localhost:8080/echo
 Request Headers
 ---------------
 GET /echo HTTP/1.1

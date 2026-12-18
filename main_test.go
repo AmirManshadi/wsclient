@@ -20,7 +20,7 @@ func TestRunHelp(t *testing.T) {
 				t.Errorf("stderr = %q, want empty", errOut.String())
 			}
 			for _, want := range []string{
-				"Usage: wsclient [options] [ws://host/path]",
+				"Usage: wsc [options] [ws://host/path]",
 				"-H, --header \"Name: Value\"",
 				"-timeout duration",
 				"cannot be set with -H",
@@ -147,7 +147,7 @@ func TestRunUsageErrors(t *testing.T) {
 			if !strings.Contains(errOut.String(), tt.wantErr) {
 				t.Errorf("stderr = %q, want it to contain %q", errOut.String(), tt.wantErr)
 			}
-			if tt.wantHintOut && !strings.Contains(errOut.String(), "Run 'wsclient -h' for usage.") {
+			if tt.wantHintOut && !strings.Contains(errOut.String(), "Run 'wsc -h' for usage.") {
 				t.Errorf("stderr = %q, want usage hint", errOut.String())
 			}
 			if tt.wantOut != "" && out.String() != tt.wantOut {
