@@ -6,18 +6,18 @@ There is no GUI or TUI: it is a plain stdin/stdout program that also works with 
 
 ## Install
 
-Requires Go 1.27.1 or newer. From the project directory:
+Requires Go 1.27.1 or newer.
 
 ```bash
-go install .
+go install github.com/AmirManshadi/wsclient/cmd/wsc@latest
 ```
 
-This installs the `wsc` command into `go env GOBIN` (or `GOPATH/bin` when `GOBIN` is unset). Make sure that directory is on your `PATH`.
+Pin a specific release with `@v0.1.0` in place of `@latest`. This installs the `wsc` command into `go env GOBIN` (or `GOPATH/bin` when `GOBIN` is unset). Make sure that directory is on your `PATH`.
 
-To build a local copy instead:
+From a checkout of this repository, use `go install ./cmd/wsc`. To build a local binary without installing it:
 
 ```bash
-go build -o wsc .
+go build -o wsc ./cmd/wsc
 ```
 
 ## Usage
@@ -120,6 +120,8 @@ Exit codes:
 | `130` | Interrupted with Ctrl+C / `SIGINT` (or `SIGTERM`). |
 
 ## Development
+
+The module is `github.com/AmirManshadi/wsclient` and the CLI source lives in `cmd/wsc`. Release history is in [CHANGELOG.md](CHANGELOG.md).
 
 ```bash
 go test ./...

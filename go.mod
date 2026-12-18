@@ -1,4 +1,4 @@
-module wsc
+module github.com/AmirManshadi/wsclient
 
 go 1.27.1
 
