@@ -1,4 +1,4 @@
-package main
+package session
 
 import (
 	"bufio"
@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,43 @@ import (
 
 	"github.com/gorilla/websocket"
 )
+
+type fakeTerminal struct {
+	enabled      bool
+	disableCount int
+	width        int
+}
+
+func (f *fakeTerminal) Enable() error {
+	f.enabled = true
+	return nil
+}
+
+func (f *fakeTerminal) Disable() {
+	f.disableCount++
+	f.enabled = false
+}
+
+func (f *fakeTerminal) Width() int {
+	if f.width <= 0 {
+		return 80
+	}
+	return f.width
+}
+
+func startTestServer(t *testing.T, handler http.HandlerFunc) string {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	return "ws" + strings.TrimPrefix(srv.URL, "http")
+}
+
+func upgradeTestConnection(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
+	upgrader := websocket.Upgrader{
+		CheckOrigin: func(*http.Request) bool { return true },
+	}
+	return upgrader.Upgrade(w, r, nil)
+}
 
 type syncBuffer struct {
 	mu  sync.Mutex
@@ -128,7 +166,7 @@ func startInteractive(t *testing.T, wsURL string) *interactiveHarness {
 		results: make(chan int, 1),
 	}
 	go func() {
-		code := runInteractiveSession(context.Background(), conn, bufio.NewReader(pr), h.out, h.errOut, h.term)
+		code := RunInteractive(context.Background(), conn, bufio.NewReader(pr), h.out, h.errOut, h.term)
 		h.results <- code
 	}()
 	t.Cleanup(func() {

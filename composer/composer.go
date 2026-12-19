@@ -1,16 +1,27 @@
-package main
+// Package composer renders the multiline message editor at the bottom of a
+// terminal. It converts decoded keys into editor actions and redraws normal
+// output above the draft when asynchronous messages arrive.
+package composer
 
 import (
 	"fmt"
 	"io"
 	"strings"
 	"unicode"
+
+	"github.com/AmirManshadi/wsclient/editor"
+	"github.com/AmirManshadi/wsclient/keys"
 )
 
 const (
-	composerPrompt     = "> "
-	composerContPrompt = "  "
+	prompt     = "> "
+	contPrompt = "  "
 )
+
+// Terminal supplies the current output width in cells.
+type Terminal interface {
+	Width() int
+}
 
 type composerRow struct {
 	prefix      string
@@ -26,13 +37,12 @@ type composerLayout struct {
 	cursorCol int
 }
 
-// composer draws the multiline message editor at the bottom of the terminal.
-// Normal output is written above it by erasing the editor, writing the output,
-// and drawing the editor again.
-type composer struct {
+// Composer draws the multiline message editor. Normal output is written above
+// it by erasing the editor, writing the output, and drawing the editor again.
+type Composer struct {
 	out  io.Writer
-	term termControl
-	ed   editor
+	term Terminal
+	ed   *editor.Editor
 
 	prompt     string
 	contPrompt string
@@ -41,59 +51,61 @@ type composer struct {
 	cursorRow int
 }
 
-func newComposer(out io.Writer, terminal termControl) *composer {
-	return &composer{
+// New returns a composer that writes to out and gets its width from terminal.
+func New(out io.Writer, terminal Terminal) *Composer {
+	return &Composer{
 		out:        out,
 		term:       terminal,
-		ed:         newEditor(),
-		prompt:     composerPrompt,
-		contPrompt: composerContPrompt,
+		ed:         editor.New(),
+		prompt:     prompt,
+		contPrompt: contPrompt,
 	}
 }
 
-func (c *composer) value() string {
-	return c.ed.value()
+// Value returns the current draft as a string.
+func (c *Composer) Value() string {
+	return c.ed.Value()
 }
 
-// applyKey applies an editing key and reports whether the buffer or cursor
-// changed.
-func (c *composer) applyKey(event keyEvent) bool {
-	switch event.kind {
-	case keyRune, keyPaste:
-		return c.ed.insertText(event.text)
-	case keyNewline:
-		return c.ed.insertNewline()
-	case keyBackspace:
-		return c.ed.backspace()
-	case keyDelete:
-		return c.ed.delete()
-	case keyLeft:
-		return c.ed.moveLeft()
-	case keyRight:
-		return c.ed.moveRight()
-	case keyUp:
-		return c.ed.moveUp()
-	case keyDown:
-		return c.ed.moveDown()
-	case keyHome:
-		return c.ed.moveHome()
-	case keyEnd:
-		return c.ed.moveEnd()
-	case keyTab:
-		return c.ed.insertTab()
-	case keyClearBeforeCursor:
-		return c.ed.clearBeforeCursor()
-	case keyKillToEnd:
-		return c.ed.killToEnd()
-	case keyDeleteWordBack:
-		return c.ed.deleteWordBack()
+// ApplyKey applies an editing key and reports whether the buffer or cursor
+// changed. Non-editing events are ignored.
+func (c *Composer) ApplyKey(event keys.Event) bool {
+	switch event.Kind {
+	case keys.KindRune, keys.KindPaste:
+		return c.ed.InsertText(event.Text)
+	case keys.KindNewline:
+		return c.ed.InsertNewline()
+	case keys.KindBackspace:
+		return c.ed.Backspace()
+	case keys.KindDelete:
+		return c.ed.Delete()
+	case keys.KindLeft:
+		return c.ed.MoveLeft()
+	case keys.KindRight:
+		return c.ed.MoveRight()
+	case keys.KindUp:
+		return c.ed.MoveUp()
+	case keys.KindDown:
+		return c.ed.MoveDown()
+	case keys.KindHome:
+		return c.ed.MoveHome()
+	case keys.KindEnd:
+		return c.ed.MoveEnd()
+	case keys.KindTab:
+		return c.ed.InsertTab()
+	case keys.KindClearBeforeCursor:
+		return c.ed.ClearBeforeCursor()
+	case keys.KindKillToEnd:
+		return c.ed.KillToEnd()
+	case keys.KindDeleteWordBack:
+		return c.ed.DeleteWordBack()
 	default:
 		return false
 	}
 }
 
-// draw draws the editor when it is not currently on screen.
-func (c *composer) draw() {
+// Draw draws the editor when it is not currently on screen.
+func (c *Composer) Draw() {
 	if c.drawn {
 		return
 	}
@@ -102,17 +114,17 @@ func (c *composer) draw() {
 	_, _ = io.WriteString(c.out, b.String())
 }
 
-// redraw replaces the editor with its current contents.
-func (c *composer) redraw() {
+// Redraw replaces the editor with its current contents.
+func (c *Composer) Redraw() {
 	var b strings.Builder
 	c.writeErase(&b)
 	c.writeDraw(&b)
 	_, _ = io.WriteString(c.out, b.String())
 }
 
-// printAbove clears the editor, writes normal output, and redraws the editor
+// PrintAbove clears the editor, writes normal output, and redraws the editor
 // below it.
-func (c *composer) printAbove(text string) {
+func (c *Composer) PrintAbove(text string) {
 	var b strings.Builder
 	c.writeErase(&b)
 	if text != "" {
@@ -125,19 +137,19 @@ func (c *composer) printAbove(text string) {
 	_, _ = io.WriteString(c.out, b.String())
 }
 
-// afterSend clears the editor, records the sent message as transcript output,
+// AfterSend clears the editor, records the sent message as transcript output,
 // resets the editor, and draws a fresh prompt.
-func (c *composer) afterSend(message string) {
+func (c *Composer) AfterSend(message string) {
 	var b strings.Builder
 	c.writeErase(&b)
 	writeTranscript(&b, message)
-	c.ed.reset()
+	c.ed.Reset()
 	c.writeDraw(&b)
 	_, _ = io.WriteString(c.out, b.String())
 }
 
-// close erases the editor and restores cursor visibility.
-func (c *composer) close() {
+// Close erases the editor and restores cursor visibility.
+func (c *Composer) Close() {
 	var b strings.Builder
 	c.writeErase(&b)
 	b.WriteString("\x1b[?25h")
@@ -146,7 +158,7 @@ func (c *composer) close() {
 	}
 }
 
-func (c *composer) writeErase(b *strings.Builder) {
+func (c *Composer) writeErase(b *strings.Builder) {
 	if !c.drawn {
 		return
 	}
@@ -159,8 +171,9 @@ func (c *composer) writeErase(b *strings.Builder) {
 	c.cursorRow = 0
 }
 
-func (c *composer) writeDraw(b *strings.Builder) {
-	layout := layoutComposer(c.ed.text, c.ed.cursor, c.term.Width(), c.prompt, c.contPrompt)
+func (c *Composer) writeDraw(b *strings.Builder) {
+	text, cursor := c.ed.Snapshot()
+	layout := layoutComposer(text, cursor, c.term.Width(), c.prompt, c.contPrompt)
 
 	b.WriteString("\x1b[?25l")
 	for i, row := range layout.rows {
@@ -189,9 +202,9 @@ func writeTranscript(b *strings.Builder, message string) {
 	lines := strings.Split(message, "\n")
 	for i, line := range lines {
 		if i == 0 {
-			b.WriteString(composerPrompt)
+			b.WriteString(prompt)
 		} else {
-			b.WriteString(composerContPrompt)
+			b.WriteString(contPrompt)
 		}
 		b.WriteString(line)
 		b.WriteByte('\n')
@@ -256,7 +269,7 @@ func layoutComposer(text []rune, cursor, width int, prompt, contPrompt string) c
 		lineIndex++
 	}
 
-	layout := composerLayout{rows: rows, cursorRow: -1}
+	result := composerLayout{rows: rows, cursorRow: -1}
 	for i, row := range rows {
 		if cursor < row.bufStart || cursor > row.bufEnd {
 			continue
@@ -274,11 +287,11 @@ func layoutComposer(text []rune, cursor, width int, prompt, contPrompt string) c
 		if col >= width {
 			col = width - 1
 		}
-		layout.cursorRow = i
-		layout.cursorCol = col
+		result.cursorRow = i
+		result.cursorCol = col
 		break
 	}
-	if layout.cursorRow < 0 {
+	if result.cursorRow < 0 {
 		row := rows[len(rows)-1]
 		col := row.prefixWidth
 		for j := row.bufStart; j < cursor; j++ {
@@ -287,11 +300,11 @@ func layoutComposer(text []rune, cursor, width int, prompt, contPrompt string) c
 		if col >= width {
 			col = width - 1
 		}
-		layout.cursorRow = len(rows) - 1
-		layout.cursorCol = col
+		result.cursorRow = len(rows) - 1
+		result.cursorCol = col
 	}
 
-	return layout
+	return result
 }
 
 func stringDisplayWidth(s string) int {

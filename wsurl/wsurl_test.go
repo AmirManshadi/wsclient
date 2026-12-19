@@ -1,4 +1,4 @@
-package main
+package wsurl
 
 import (
 	"bufio"
@@ -36,9 +36,9 @@ func TestParseWebSocketURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			u, err := parseWebSocketURL(tt.raw)
+			u, err := Parse(tt.raw)
 			if err != nil {
-				t.Fatalf("parseWebSocketURL() error = %v", err)
+				t.Fatalf("Parse() error = %v", err)
 			}
 			if got := u.String(); got != tt.wantString {
 				t.Errorf("u.String() = %q, want %q", got, tt.wantString)
@@ -69,12 +69,12 @@ func TestParseWebSocketURLErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := parseWebSocketURL(tt.raw)
+			_, err := Parse(tt.raw)
 			if err == nil {
-				t.Fatal("parseWebSocketURL() error = nil, want error")
+				t.Fatal("Parse() error = nil, want error")
 			}
 			if !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("parseWebSocketURL() error = %q, want it to contain %q", err, tt.wantErr)
+				t.Fatalf("Parse() error = %q, want it to contain %q", err, tt.wantErr)
 			}
 		})
 	}
@@ -135,14 +135,14 @@ func TestPromptForURL(t *testing.T) {
 			in := bufio.NewReader(strings.NewReader(tt.input))
 			var out, errOut bytes.Buffer
 
-			u, err := promptForURL(in, &out, &errOut)
+			u, err := Prompt(in, &out, &errOut)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("promptForURL() error = %v, want it to contain %q", err, tt.wantErr)
+					t.Fatalf("Prompt() error = %v, want it to contain %q", err, tt.wantErr)
 				}
 			} else {
 				if err != nil {
-					t.Fatalf("promptForURL() error = %v", err)
+					t.Fatalf("Prompt() error = %v", err)
 				}
 				if got := u.String(); got != tt.wantURL {
 					t.Errorf("URL = %q, want %q", got, tt.wantURL)
@@ -167,9 +167,9 @@ func TestPromptForURLPreservesBufferedMessages(t *testing.T) {
 	in := bufio.NewReader(strings.NewReader("ws://localhost:8080/echo\nfirst\nsecond\n"))
 	var out, errOut bytes.Buffer
 
-	u, err := promptForURL(in, &out, &errOut)
+	u, err := Prompt(in, &out, &errOut)
 	if err != nil {
-		t.Fatalf("promptForURL() error = %v", err)
+		t.Fatalf("Prompt() error = %v", err)
 	}
 	if u.Path != "/echo" {
 		t.Fatalf("path = %q, want /echo", u.Path)

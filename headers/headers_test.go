@@ -1,4 +1,4 @@
-package main
+package headers
 
 import (
 	"net/http"
@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseHeaders(t *testing.T) {
-	headers, err := parseHeaders([]string{
+	headers, err := Parse([]string{
 		"Authorization: Bearer token",
 		"X-Trace:   one  ",
 		"x-trace: two",
@@ -18,7 +18,7 @@ func TestParseHeaders(t *testing.T) {
 		"Host: custom.example:8443",
 	})
 	if err != nil {
-		t.Fatalf("parseHeaders() error = %v", err)
+		t.Fatalf("Parse() error = %v", err)
 	}
 
 	checks := []struct {
@@ -65,21 +65,21 @@ func TestParseHeadersErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := parseHeaders(tt.values)
+			_, err := Parse(tt.values)
 			if err == nil {
-				t.Fatal("parseHeaders() error = nil, want error")
+				t.Fatal("Parse() error = nil, want error")
 			}
 			if !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("parseHeaders() error = %q, want it to contain %q", err, tt.wantErr)
+				t.Fatalf("Parse() error = %q, want it to contain %q", err, tt.wantErr)
 			}
 		})
 	}
 }
 
 func TestParseHeadersDoesNotLeakRejectedValues(t *testing.T) {
-	_, err := parseHeaders([]string{"Authorization Bearer super-secret-token"})
+	_, err := Parse([]string{"Authorization Bearer super-secret-token"})
 	if err == nil {
-		t.Fatal("parseHeaders() error = nil, want error")
+		t.Fatal("Parse() error = nil, want error")
 	}
 	if strings.Contains(err.Error(), "super-secret-token") {
 		t.Fatalf("error leaked header value: %q", err)
@@ -87,9 +87,9 @@ func TestParseHeadersDoesNotLeakRejectedValues(t *testing.T) {
 }
 
 func TestParseHeadersAllowsSubprotocol(t *testing.T) {
-	headers, err := parseHeaders([]string{"Sec-WebSocket-Protocol: chat, superchat"})
+	headers, err := Parse([]string{"Sec-WebSocket-Protocol: chat, superchat"})
 	if err != nil {
-		t.Fatalf("parseHeaders() error = %v", err)
+		t.Fatalf("Parse() error = %v", err)
 	}
 	if got := headers.Get("Sec-Websocket-Protocol"); got != "chat, superchat" {
 		t.Fatalf("subprotocol = %q, want %q", got, "chat, superchat")
@@ -101,7 +101,7 @@ func TestFormatRequestHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	headers, err := parseHeaders([]string{
+	headers, err := Parse([]string{
 		"Authorization: Bearer token",
 		"X-Trace: one",
 		"X-Trace: two",
@@ -110,7 +110,7 @@ func TestFormatRequestHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := formatRequestHeaders(u, headers)
+	got := FormatRequest(u, headers)
 	want := strings.Join([]string{
 		"GET /chat/room?x=1 HTTP/1.1",
 		"Host: example.com:8080",
@@ -124,7 +124,7 @@ func TestFormatRequestHeaders(t *testing.T) {
 		"X-Trace: two",
 	}, "\n")
 	if got != want {
-		t.Fatalf("formatRequestHeaders() =\n%s\n\nwant:\n%s", got, want)
+		t.Fatalf("FormatRequest() =\n%s\n\nwant:\n%s", got, want)
 	}
 }
 
@@ -133,7 +133,7 @@ func TestFormatRequestHeadersOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	headers, err := parseHeaders([]string{
+	headers, err := Parse([]string{
 		"Host: virtual.example",
 		"User-Agent: my-client/1.0",
 		"Sec-WebSocket-Protocol: chat",
@@ -142,7 +142,7 @@ func TestFormatRequestHeadersOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := formatRequestHeaders(u, headers)
+	got := FormatRequest(u, headers)
 	for _, wantLine := range []string{
 		"GET /socket HTTP/1.1",
 		"Host: virtual.example",
@@ -150,7 +150,7 @@ func TestFormatRequestHeadersOverrides(t *testing.T) {
 		"Sec-WebSocket-Protocol: chat",
 	} {
 		if !strings.Contains(got, wantLine+"\n") && !strings.HasSuffix(got, wantLine) {
-			t.Errorf("formatRequestHeaders() missing %q:\n%s", wantLine, got)
+			t.Errorf("FormatRequest() missing %q:\n%s", wantLine, got)
 		}
 	}
 	for _, unwanted := range []string{
@@ -159,7 +159,7 @@ func TestFormatRequestHeadersOverrides(t *testing.T) {
 		"Sec-Websocket-Protocol",
 	} {
 		if strings.Contains(got, unwanted) {
-			t.Errorf("formatRequestHeaders() unexpectedly contains %q:\n%s", unwanted, got)
+			t.Errorf("FormatRequest() unexpectedly contains %q:\n%s", unwanted, got)
 		}
 	}
 }
@@ -169,17 +169,17 @@ func TestFormatRequestHeadersSuppressesBlankUserAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	headers, err := parseHeaders([]string{"User-Agent:"})
+	headers, err := Parse([]string{"User-Agent:"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got := formatRequestHeaders(u, headers)
+	got := FormatRequest(u, headers)
 	if strings.Contains(got, "User-Agent") {
-		t.Fatalf("formatRequestHeaders() should omit User-Agent:\n%s", got)
+		t.Fatalf("FormatRequest() should omit User-Agent:\n%s", got)
 	}
 	if !strings.HasPrefix(got, "GET / HTTP/1.1\nHost: example.com\n") {
-		t.Fatalf("formatRequestHeaders() request line/host wrong:\n%s", got)
+		t.Fatalf("FormatRequest() request line/host wrong:\n%s", got)
 	}
 }
 
@@ -195,7 +195,7 @@ func TestFormatResponseHeaders(t *testing.T) {
 		},
 	}
 
-	got := formatResponseHeaders(resp)
+	got := FormatResponse(resp)
 	want := strings.Join([]string{
 		"HTTP/1.1 101 Switching Protocols",
 		"Connection: Upgrade",
@@ -205,6 +205,6 @@ func TestFormatResponseHeaders(t *testing.T) {
 		"Upgrade: websocket",
 	}, "\n")
 	if got != want {
-		t.Fatalf("formatResponseHeaders() =\n%s\n\nwant:\n%s", got, want)
+		t.Fatalf("FormatResponse() =\n%s\n\nwant:\n%s", got, want)
 	}
 }

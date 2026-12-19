@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -81,7 +81,7 @@ func startRun(ctx context.Context, args []string, in io.Reader) <-chan runResult
 	results := make(chan runResult, 1)
 	go func() {
 		var out, errOut bytes.Buffer
-		code := run(ctx, args, in, &out, &errOut)
+		code := Run(ctx, args, in, &out, &errOut)
 		results <- runResult{code: code, out: out.String(), errOut: errOut.String()}
 	}()
 	return results
@@ -117,7 +117,7 @@ func TestRunEchoDisplaysSectionsInOrder(t *testing.T) {
 	host := strings.TrimPrefix(baseURL, "ws://")
 
 	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{
+	code := Run(context.Background(), []string{
 		"-H", "Authorization: Bearer secret",
 		"-H", "X-Test: value",
 		"-H", "X-Test: second",
@@ -125,7 +125,7 @@ func TestRunEchoDisplaysSectionsInOrder(t *testing.T) {
 	}, strings.NewReader("hello\nsecond line\n"), &out, &errOut)
 
 	if code != 0 {
-		t.Fatalf("run() code = %d, want 0\nstderr: %s\nstdout:\n%s", code, errOut.String(), out.String())
+		t.Fatalf("Run() code = %d, want 0\nstderr: %s\nstdout:\n%s", code, errOut.String(), out.String())
 	}
 	if errOut.Len() != 0 {
 		t.Fatalf("stderr = %q, want empty", errOut.String())
@@ -186,8 +186,8 @@ func TestRunEchoDisplaysSectionsInOrder(t *testing.T) {
 	if gotValues := req.header.Values("X-Test"); strings.Join(gotValues, ",") != "value,second" {
 		t.Errorf("server saw X-Test %q, want [value second]", gotValues)
 	}
-	if gotUA := req.header.Get("User-Agent"); gotUA != defaultUserAgent {
-		t.Errorf("server saw User-Agent %q, want %q", gotUA, defaultUserAgent)
+	if gotUA := req.header.Get("User-Agent"); gotUA != "Go-http-client/1.1" {
+		t.Errorf("server saw User-Agent %q, want %q", gotUA, "Go-http-client/1.1")
 	}
 }
 
@@ -202,13 +202,13 @@ func TestRunHandshakeFailureShowsResponseHeadersAndBody(t *testing.T) {
 	})
 
 	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{
+	code := Run(context.Background(), []string{
 		"-H", "X-Token: abc",
 		baseURL + "/secure",
 	}, strings.NewReader(""), &out, &errOut)
 
 	if code != 1 {
-		t.Fatalf("run() code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
+		t.Fatalf("Run() code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 	}
 	if got := <-seenToken; got != "abc" {
 		t.Errorf("server saw X-Token %q, want %q", got, "abc")
@@ -236,10 +236,10 @@ func TestRunPromptsForURLAndPreservesFollowingMessages(t *testing.T) {
 
 	input := "ftp://example.com/ws\n" + baseURL + "/prompted\nhello\n"
 	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{"-H", "X-Prompt: yes"}, strings.NewReader(input), &out, &errOut)
+	code := Run(context.Background(), []string{"-H", "X-Prompt: yes"}, strings.NewReader(input), &out, &errOut)
 
 	if code != 0 {
-		t.Fatalf("run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
+		t.Fatalf("Run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 	}
 	if !strings.Contains(errOut.String(), "URL scheme must be ws:// or wss://") {
 		t.Errorf("stderr = %q, want invalid URL message from first prompt", errOut.String())
@@ -287,9 +287,9 @@ func TestRunShowsUnsolicitedMultilineServerMessage(t *testing.T) {
 	})
 
 	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{baseURL + "/welcome"}, strings.NewReader("hello\n"), &out, &errOut)
+	code := Run(context.Background(), []string{baseURL + "/welcome"}, strings.NewReader("hello\n"), &out, &errOut)
 	if code != 0 {
-		t.Fatalf("run() code = %d, want 0\nstderr:\n%s", code, errOut.String())
+		t.Fatalf("Run() code = %d, want 0\nstderr:\n%s", code, errOut.String())
 	}
 
 	assertInOrder(t, out.String(),
@@ -333,7 +333,7 @@ func TestRunServerInitiatedClose(t *testing.T) {
 	_ = pw.Close()
 
 	if result.code != 0 {
-		t.Fatalf("run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", result.code, result.out, result.errOut)
+		t.Fatalf("Run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", result.code, result.out, result.errOut)
 	}
 	if result.errOut != "" {
 		t.Errorf("stderr = %q, want empty", result.errOut)
@@ -367,9 +367,9 @@ func TestRunBinaryResponseIsShownSeparatelyAsHex(t *testing.T) {
 	})
 
 	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{baseURL + "/binary"}, strings.NewReader("go\n"), &out, &errOut)
+	code := Run(context.Background(), []string{baseURL + "/binary"}, strings.NewReader("go\n"), &out, &errOut)
 	if code != 0 {
-		t.Fatalf("run() code = %d, want 0\nstderr:\n%s", code, errOut.String())
+		t.Fatalf("Run() code = %d, want 0\nstderr:\n%s", code, errOut.String())
 	}
 
 	title := "Response (binary, 3 bytes)"
@@ -414,7 +414,7 @@ func TestRunUnexpectedDisconnectIsAnError(t *testing.T) {
 	_ = pw.Close()
 
 	if result.code != 1 {
-		t.Fatalf("run() code = %d, want 1\nstdout:\n%s\nstderr:\n%s", result.code, result.out, result.errOut)
+		t.Fatalf("Run() code = %d, want 1\nstdout:\n%s\nstderr:\n%s", result.code, result.out, result.errOut)
 	}
 	if !strings.Contains(result.errOut, "Error: connection lost:") {
 		t.Errorf("stderr = %q, want connection lost error", result.errOut)
@@ -473,7 +473,7 @@ func TestRunCancelledContextClosesGracefully(t *testing.T) {
 
 	results := make(chan runResult, 1)
 	go func() {
-		code := run(ctx, []string{baseURL + "/wait"}, pr, out, errOut)
+		code := Run(ctx, []string{baseURL + "/wait"}, pr, out, errOut)
 		results <- runResult{code: code, out: out.String(), errOut: errOut.String()}
 	}()
 
@@ -488,7 +488,7 @@ func TestRunCancelledContextClosesGracefully(t *testing.T) {
 	_ = pw.Close()
 
 	if result.code != 130 {
-		t.Fatalf("run() code = %d, want 130\nstdout:\n%s\nstderr:\n%s", result.code, result.out, result.errOut)
+		t.Fatalf("Run() code = %d, want 130\nstdout:\n%s\nstderr:\n%s", result.code, result.out, result.errOut)
 	}
 	if result.errOut != "" {
 		t.Errorf("stderr = %q, want empty for a cancelled session", result.errOut)
@@ -502,9 +502,9 @@ func TestRunSendsFinalLineWithoutNewline(t *testing.T) {
 	baseURL := startTestServer(t, echoHandler(nil))
 
 	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{baseURL + "/eof"}, strings.NewReader("hello"), &out, &errOut)
+	code := Run(context.Background(), []string{baseURL + "/eof"}, strings.NewReader("hello"), &out, &errOut)
 	if code != 0 {
-		t.Fatalf("run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
+		t.Fatalf("Run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 	}
 	if !strings.Contains(out.String(), "Response (text)\n---------------\necho: hello\n\n") {
 		t.Errorf("stdout missing echo of final unterminated line:\n%s", out.String())
@@ -518,9 +518,9 @@ func TestRunSendsEmptyLineAsTextMessage(t *testing.T) {
 	baseURL := startTestServer(t, echoHandler(nil))
 
 	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{baseURL + "/empty"}, strings.NewReader("\n"), &out, &errOut)
+	code := Run(context.Background(), []string{baseURL + "/empty"}, strings.NewReader("\n"), &out, &errOut)
 	if code != 0 {
-		t.Fatalf("run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
+		t.Fatalf("Run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 	}
 	if !strings.Contains(out.String(), "Response (text)\n---------------\necho: \n\n") {
 		t.Errorf("stdout missing echo of empty message:\n%s", out.String())

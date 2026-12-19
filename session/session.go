@@ -1,4 +1,6 @@
-package main
+// Package session runs connected WebSocket sessions for piped and interactive
+// terminal input, handling server events, output sections, and close handshakes.
+package session
 
 import (
 	"bufio"
@@ -147,10 +149,11 @@ func sendInputEvent(events chan<- inputEvent, event inputEvent, done <-chan stru
 	}
 }
 
-// runSession drives one connected WebSocket session until the input ends, the
+// RunPiped drives one connected WebSocket session until the input ends, the
 // server closes the connection, the context is cancelled, or an error occurs.
-// The caller owns conn's final Close; runSession only sends close frames.
-func runSession(ctx context.Context, conn *websocket.Conn, input *bufio.Reader, out, errOut io.Writer) int {
+// Each input line is sent as one plain-text message. The caller owns conn's
+// final Close; RunPiped only sends close frames.
+func RunPiped(ctx context.Context, conn *websocket.Conn, input *bufio.Reader, out, errOut io.Writer) int {
 	done := make(chan struct{})
 	defer conn.Close()
 	defer close(done)

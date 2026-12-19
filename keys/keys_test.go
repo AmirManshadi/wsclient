@@ -1,7 +1,6 @@
-package main
+package keys
 
 import (
-	"bufio"
 	"io"
 	"strings"
 	"testing"
@@ -9,32 +8,32 @@ import (
 )
 
 type keyWant struct {
-	kind keyKind
-	text string
+	Kind Kind
+	Text string
 }
 
-func runeKey(text string) keyWant  { return keyWant{kind: keyRune, text: text} }
-func kindKey(kind keyKind) keyWant { return keyWant{kind: kind} }
+func runeKey(text string) keyWant { return keyWant{Kind: KindRune, Text: text} }
+func kindKey(kind Kind) keyWant   { return keyWant{Kind: kind} }
 
-func collectKeys(t *testing.T, r io.Reader) []keyEvent {
+func collectKeys(t *testing.T, r io.Reader) []Event {
 	t.Helper()
 
-	events := make(chan keyEvent, 512)
+	events := make(chan Event, 512)
 	done := make(chan struct{})
 	defer close(done)
-	go decodeKeys(bufio.NewReader(r), events, done)
+	go Decode(r, events, done)
 
-	var got []keyEvent
+	var got []Event
 	timeout := time.NewTimer(3 * time.Second)
 	defer timeout.Stop()
 	for {
 		select {
 		case event := <-events:
-			switch event.kind {
-			case keyInputEOF:
+			switch event.Kind {
+			case KindInputEOF:
 				return got
-			case keyInputErr:
-				t.Fatalf("decodeKeys() input error = %v", event.err)
+			case KindInputErr:
+				t.Fatalf("Decode() input error = %v", event.Err)
 			}
 			got = append(got, event)
 		case <-timeout.C:
@@ -43,15 +42,15 @@ func collectKeys(t *testing.T, r io.Reader) []keyEvent {
 	}
 }
 
-func formatKeyEvents(events []keyEvent) []keyWant {
+func formatKeyEvents(events []Event) []keyWant {
 	out := make([]keyWant, len(events))
 	for i, event := range events {
-		out[i] = keyWant{kind: event.kind, text: event.text}
+		out[i] = keyWant{Kind: event.Kind, Text: event.Text}
 	}
 	return out
 }
 
-func assertKeys(t *testing.T, got []keyEvent, want ...keyWant) {
+func assertKeys(t *testing.T, got []Event, want ...keyWant) {
 	t.Helper()
 	gotWant := formatKeyEvents(got)
 	if len(gotWant) != len(want) {
@@ -70,14 +69,14 @@ func TestDecodeKeysBasicTextAndControls(t *testing.T) {
 		runeKey("a"),
 		runeKey("é"),
 		runeKey("界"),
-		kindKey(keyNewline),
-		kindKey(keySubmit),
+		kindKey(KindNewline),
+		kindKey(KindSubmit),
 		runeKey("b"),
-		kindKey(keyBackspace),
-		kindKey(keyBackspace),
-		kindKey(keyDelete),
-		kindKey(keyInterrupt),
-		kindKey(keyDisconnect),
+		kindKey(KindBackspace),
+		kindKey(KindBackspace),
+		kindKey(KindDelete),
+		kindKey(KindInterrupt),
+		kindKey(KindDisconnect),
 	)
 }
 
@@ -91,11 +90,11 @@ func TestDecodeKeysNavigationSequences(t *testing.T) {
 
 	got := collectKeys(t, strings.NewReader(input))
 	assertKeys(t, got,
-		kindKey(keyUp), kindKey(keyDown), kindKey(keyRight), kindKey(keyLeft),
-		kindKey(keyUp), kindKey(keyDown), kindKey(keyRight), kindKey(keyLeft),
-		kindKey(keyHome), kindKey(keyEnd), kindKey(keyHome), kindKey(keyEnd),
-		kindKey(keyHome), kindKey(keyEnd), kindKey(keyHome), kindKey(keyEnd),
-		kindKey(keyRight), kindKey(keyLeft),
+		kindKey(KindUp), kindKey(KindDown), kindKey(KindRight), kindKey(KindLeft),
+		kindKey(KindUp), kindKey(KindDown), kindKey(KindRight), kindKey(KindLeft),
+		kindKey(KindHome), kindKey(KindEnd), kindKey(KindHome), kindKey(KindEnd),
+		kindKey(KindHome), kindKey(KindEnd), kindKey(KindHome), kindKey(KindEnd),
+		kindKey(KindRight), kindKey(KindLeft),
 	)
 }
 
@@ -121,22 +120,22 @@ func TestDecodeKeysCtrlEnterSequences(t *testing.T) {
 
 	got := collectKeys(t, strings.NewReader(input))
 	assertKeys(t, got,
-		kindKey(keySubmit),
-		kindKey(keyNewline),
-		kindKey(keySubmit),
-		kindKey(keySubmit),
-		kindKey(keyNewline),
-		kindKey(keyNewline),
-		kindKey(keySubmit),
-		kindKey(keySubmit),
-		kindKey(keySubmit),
-		kindKey(keyNewline),
-		kindKey(keySubmit),
-		kindKey(keyNewline),
-		kindKey(keySubmit),
-		kindKey(keySubmit),
-		kindKey(keySubmit),
-		kindKey(keyNewline),
+		kindKey(KindSubmit),
+		kindKey(KindNewline),
+		kindKey(KindSubmit),
+		kindKey(KindSubmit),
+		kindKey(KindNewline),
+		kindKey(KindNewline),
+		kindKey(KindSubmit),
+		kindKey(KindSubmit),
+		kindKey(KindSubmit),
+		kindKey(KindNewline),
+		kindKey(KindSubmit),
+		kindKey(KindNewline),
+		kindKey(KindSubmit),
+		kindKey(KindSubmit),
+		kindKey(KindSubmit),
+		kindKey(KindNewline),
 	)
 }
 
@@ -154,19 +153,19 @@ func TestDecodeKeysKittyTextAndControlKeys(t *testing.T) {
 
 	got := collectKeys(t, strings.NewReader(input))
 	assertKeys(t, got,
-		kindKey(keyInterrupt),
-		kindKey(keyInterrupt),
-		kindKey(keyDisconnect),
-		kindKey(keyHome),
-		kindKey(keyEnd),
-		kindKey(keyClearBeforeCursor),
-		kindKey(keyKillToEnd),
-		kindKey(keyDeleteWordBack),
-		kindKey(keySubmit),
-		kindKey(keyNewline),
-		kindKey(keyBackspace),
-		kindKey(keyLeft),
-		kindKey(keyRight),
+		kindKey(KindInterrupt),
+		kindKey(KindInterrupt),
+		kindKey(KindDisconnect),
+		kindKey(KindHome),
+		kindKey(KindEnd),
+		kindKey(KindClearBeforeCursor),
+		kindKey(KindKillToEnd),
+		kindKey(KindDeleteWordBack),
+		kindKey(KindSubmit),
+		kindKey(KindNewline),
+		kindKey(KindBackspace),
+		kindKey(KindLeft),
+		kindKey(KindRight),
 		runeKey("a"),
 		runeKey("A"),
 		runeKey("A"),
@@ -174,16 +173,16 @@ func TestDecodeKeysKittyTextAndControlKeys(t *testing.T) {
 		runeKey("å"),
 		runeKey("åa"),
 		runeKey(" "),
-		kindKey(keyTab),
-		kindKey(keyBackspace),
-		kindKey(keyDeleteWordBack),
-		kindKey(keyLeft),
-		kindKey(keyRight),
-		kindKey(keyUp),
-		kindKey(keyDown),
-		kindKey(keyHome),
-		kindKey(keyEnd),
-		kindKey(keyDelete),
+		kindKey(KindTab),
+		kindKey(KindBackspace),
+		kindKey(KindDeleteWordBack),
+		kindKey(KindLeft),
+		kindKey(KindRight),
+		kindKey(KindUp),
+		kindKey(KindDown),
+		kindKey(KindHome),
+		kindKey(KindEnd),
+		kindKey(KindDelete),
 	)
 }
 
@@ -204,18 +203,18 @@ func TestDecodeKeysXtermModifyOtherKeys(t *testing.T) {
 		runeKey("~"),
 		runeKey("~"),
 		runeKey("W"),
-		kindKey(keyInterrupt),
-		kindKey(keyHome),
-		kindKey(keyBackspace),
-		kindKey(keyDeleteWordBack),
-		kindKey(keyDeleteWordBack),
-		kindKey(keyDeleteWordBack),
-		kindKey(keyDelete),
-		kindKey(keyEnd),
-		kindKey(keyEnd),
-		kindKey(keyNewline),
-		kindKey(keyNewline),
-		kindKey(keyDeleteWordBack),
+		kindKey(KindInterrupt),
+		kindKey(KindHome),
+		kindKey(KindBackspace),
+		kindKey(KindDeleteWordBack),
+		kindKey(KindDeleteWordBack),
+		kindKey(KindDeleteWordBack),
+		kindKey(KindDelete),
+		kindKey(KindEnd),
+		kindKey(KindEnd),
+		kindKey(KindNewline),
+		kindKey(KindNewline),
+		kindKey(KindDeleteWordBack),
 	)
 }
 
@@ -224,7 +223,7 @@ func TestDecodeKeysBracketedPaste(t *testing.T) {
 	got := collectKeys(t, strings.NewReader(input))
 	assertKeys(t, got,
 		runeKey("a"),
-		keyWant{kind: keyPaste, text: "hello\r\nworld\t!"},
+		keyWant{Kind: KindPaste, Text: "hello\r\nworld\t!"},
 		runeKey("b"),
 		runeKey("c"),
 	)
@@ -252,9 +251,9 @@ func TestDecodeKeysAcrossInputChunks(t *testing.T) {
 
 	got := collectKeys(t, r)
 	assertKeys(t, got,
-		kindKey(keyUp),
-		kindKey(keySubmit),
-		keyWant{kind: keyPaste, text: "pasted\r\nline"},
+		kindKey(KindUp),
+		kindKey(KindSubmit),
+		keyWant{Kind: KindPaste, Text: "pasted\r\nline"},
 		runeKey("z"),
 	)
 }

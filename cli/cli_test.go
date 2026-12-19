@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -11,10 +11,10 @@ func TestRunHelp(t *testing.T) {
 	for _, arg := range []string{"-h", "--help"} {
 		t.Run(arg, func(t *testing.T) {
 			var out, errOut bytes.Buffer
-			code := run(context.Background(), []string{arg}, strings.NewReader(""), &out, &errOut)
+			code := Run(context.Background(), []string{arg}, strings.NewReader(""), &out, &errOut)
 
 			if code != 0 {
-				t.Fatalf("run() code = %d, want 0", code)
+				t.Fatalf("Run() code = %d, want 0", code)
 			}
 			if errOut.Len() != 0 {
 				t.Errorf("stderr = %q, want empty", errOut.String())
@@ -139,10 +139,10 @@ func TestRunUsageErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
-			code := run(context.Background(), tt.args, strings.NewReader(tt.input), &out, &errOut)
+			code := Run(context.Background(), tt.args, strings.NewReader(tt.input), &out, &errOut)
 
 			if code != 2 {
-				t.Fatalf("run() code = %d, want 2\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
+				t.Fatalf("Run() code = %d, want 2\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 			}
 			if !strings.Contains(errOut.String(), tt.wantErr) {
 				t.Errorf("stderr = %q, want it to contain %q", errOut.String(), tt.wantErr)
@@ -165,7 +165,7 @@ func TestRunAppliesHostUserAgentAndCustomHeaders(t *testing.T) {
 	baseURL := startTestServer(t, echoHandler(seen))
 
 	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{
+	code := Run(context.Background(), []string{
 		"-H", "Host: virtual.example",
 		"-H", "User-Agent:",
 		"-H", "Origin: https://client.example",
@@ -175,7 +175,7 @@ func TestRunAppliesHostUserAgentAndCustomHeaders(t *testing.T) {
 	}, strings.NewReader(""), &out, &errOut)
 
 	if code != 0 {
-		t.Fatalf("run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
+		t.Fatalf("Run() code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out.String(), errOut.String())
 	}
 	if errOut.Len() != 0 {
 		t.Fatalf("stderr = %q, want empty", errOut.String())

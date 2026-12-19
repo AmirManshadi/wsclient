@@ -1,4 +1,5 @@
-package main
+// Package headers parses, validates, and renders WebSocket upgrade headers.
+package headers
 
 import (
 	"errors"
@@ -29,9 +30,9 @@ var managedHeaders = map[string]struct{}{
 	"trailer":           {},
 }
 
-// parseHeaders turns repeatable "Name: Value" flag values into request
+// Parse turns repeatable "Name: Value" flag values into request
 // headers. Header names are canonicalized and repeated names keep all values.
-func parseHeaders(values []string) (http.Header, error) {
+func Parse(values []string) (http.Header, error) {
 	headers := make(http.Header)
 
 	for i, raw := range values {
@@ -108,10 +109,10 @@ func validateHeaderValue(value string) error {
 	return nil
 }
 
-// formatRequestHeaders renders the upgrade request that the dialer will send.
+// FormatRequest renders the upgrade request that the dialer will send.
 // The Sec-WebSocket-Key is generated inside the dialer for each connection, so
 // it is shown as a placeholder rather than a concrete value.
-func formatRequestHeaders(u *url.URL, configured http.Header) string {
+func FormatRequest(u *url.URL, configured http.Header) string {
 	lines := []string{
 		fmt.Sprintf("%s %s HTTP/1.1", http.MethodGet, u.RequestURI()),
 		"Host: " + requestHost(u, configured),
@@ -180,10 +181,10 @@ func userAgentLine(configured http.Header) (string, bool) {
 	return ua, true
 }
 
-// formatResponseHeaders renders the HTTP status line and headers from the
+// FormatResponse renders the HTTP status line and headers from the
 // WebSocket upgrade response. Keys and values are kept separate from any
 // response body or messages.
-func formatResponseHeaders(resp *http.Response) string {
+func FormatResponse(resp *http.Response) string {
 	status := strings.TrimSpace(resp.Proto + " " + resp.Status)
 	if status == "" {
 		status = fmt.Sprintf("HTTP/%d.%d %d", resp.ProtoMajor, resp.ProtoMinor, resp.StatusCode)

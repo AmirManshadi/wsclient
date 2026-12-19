@@ -1,4 +1,5 @@
-package main
+// Package wsurl validates and prompts for ws:// and wss:// URLs.
+package wsurl
 
 import (
 	"bufio"
@@ -9,8 +10,8 @@ import (
 	"strings"
 )
 
-// parseWebSocketURL validates and normalizes a ws:// or wss:// URL.
-func parseWebSocketURL(raw string) (*url.URL, error) {
+// Parse validates and normalizes a ws:// or wss:// URL.
+func Parse(raw string) (*url.URL, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil, errors.New("URL is required")
@@ -38,9 +39,9 @@ func parseWebSocketURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// promptForURL reads a URL from in, reprompting after invalid input. It uses
+// Prompt reads a URL from in, reprompting after invalid input. It uses
 // the same reader that later supplies messages so buffered input is not lost.
-func promptForURL(in *bufio.Reader, out, errOut io.Writer) (*url.URL, error) {
+func Prompt(in *bufio.Reader, out, errOut io.Writer) (*url.URL, error) {
 	for {
 		fmt.Fprint(out, "WebSocket URL: ")
 
@@ -54,7 +55,7 @@ func promptForURL(in *bufio.Reader, out, errOut io.Writer) (*url.URL, error) {
 			return nil, errors.New("no URL provided")
 		}
 
-		u, parseErr := parseWebSocketURL(line)
+		u, parseErr := Parse(line)
 		if parseErr == nil {
 			return u, nil
 		}

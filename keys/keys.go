@@ -1,4 +1,5 @@
-package main
+// Package keys decodes raw terminal input into structured key events.
+package keys
 
 import (
 	"bufio"
@@ -16,36 +17,38 @@ const escSequenceTimeout = 50 * time.Millisecond
 
 var pasteEndMarker = []byte("\x1b[201~")
 
-type keyKind int
+type Kind int
 
 const (
-	keyIgnored keyKind = iota
-	keyRune
-	keyPaste
-	keyNewline
-	keySubmit
-	keyBackspace
-	keyDelete
-	keyLeft
-	keyRight
-	keyUp
-	keyDown
-	keyHome
-	keyEnd
-	keyTab
-	keyInterrupt
-	keyDisconnect
-	keyClearBeforeCursor
-	keyKillToEnd
-	keyDeleteWordBack
-	keyInputEOF
-	keyInputErr
+	KindIgnored Kind = iota
+	KindRune
+	KindPaste
+	KindNewline
+	KindSubmit
+	KindBackspace
+	KindDelete
+	KindLeft
+	KindRight
+	KindUp
+	KindDown
+	KindHome
+	KindEnd
+	KindTab
+	KindInterrupt
+	KindDisconnect
+	KindClearBeforeCursor
+	KindKillToEnd
+	KindDeleteWordBack
+	KindInputEOF
+	KindInputErr
 )
 
-type keyEvent struct {
-	kind keyKind
-	text string
-	err  error
+// Event is one decoded terminal key or input event. Text holds the rune(s) or
+// pasted text for KindRune/KindPaste.
+type Event struct {
+	Kind Kind
+	Text string
+	Err  error
 }
 
 type inputChunk struct {
@@ -62,12 +65,12 @@ const (
 	parsePasteStart
 )
 
-// decodeKeys converts raw terminal bytes into key events. A small reader
+// Decode converts raw terminal bytes from input into key events. A reader
 // goroutine feeds a parser that understands UTF-8 input, legacy ANSI/SS3 keys,
 // kitty CSI-u sequences, xterm modifyOtherKeys sequences, and bracketed paste.
-func decodeKeys(input *bufio.Reader, events chan<- keyEvent, done <-chan struct{}) {
+func Decode(input io.Reader, events chan<- Event, done <-chan struct{}) {
 	chunks := make(chan inputChunk, 8)
-	go readInputChunks(input, chunks, done)
+	go readInputChunks(bufio.NewReader(input), chunks, done)
 	decodeKeyChunks(chunks, events, done)
 }
 
@@ -105,7 +108,7 @@ func sendInputChunk(chunks chan<- inputChunk, chunk inputChunk, done <-chan stru
 	}
 }
 
-func decodeKeyChunks(chunks <-chan inputChunk, events chan<- keyEvent, done <-chan struct{}) {
+func decodeKeyChunks(chunks <-chan inputChunk, events chan<- Event, done <-chan struct{}) {
 	var (
 		pending      []byte
 		chunkC       <-chan inputChunk = chunks
@@ -152,7 +155,7 @@ func decodeKeyChunks(chunks <-chan inputChunk, events chan<- keyEvent, done <-ch
 				if idx := bytes.Index(pending, pasteEndMarker); idx >= 0 {
 					pasteBuf = append(pasteBuf, pending[:idx]...)
 					if len(pasteBuf) > 0 {
-						if !sendKeyEvent(events, keyEvent{kind: keyPaste, text: string(pasteBuf)}, done) {
+						if !sendKeyEvent(events, Event{Kind: KindPaste, Text: string(pasteBuf)}, done) {
 							return
 						}
 					}
@@ -174,7 +177,7 @@ func decodeKeyChunks(chunks <-chan inputChunk, events chan<- keyEvent, done <-ch
 					pasteBuf = append(pasteBuf, pending...)
 					pending = nil
 					if len(pasteBuf) > 0 {
-						if !sendKeyEvent(events, keyEvent{kind: keyPaste, text: string(pasteBuf)}, done) {
+						if !sendKeyEvent(events, Event{Kind: KindPaste, Text: string(pasteBuf)}, done) {
 							return
 						}
 					}
@@ -187,7 +190,7 @@ func decodeKeyChunks(chunks <-chan inputChunk, events chan<- keyEvent, done <-ch
 
 			if len(pending) == 0 {
 				if chunksClosed {
-					sendKeyEvent(events, keyEvent{kind: keyInputEOF}, done)
+					sendKeyEvent(events, Event{Kind: KindInputEOF}, done)
 					return
 				}
 				break
@@ -198,7 +201,7 @@ func decodeKeyChunks(chunks <-chan inputChunk, events chan<- keyEvent, done <-ch
 			case parseComplete:
 				pending = pending[consumed:]
 				stopEscTimer()
-				if event.kind != keyIgnored {
+				if event.Kind != KindIgnored {
 					if !sendKeyEvent(events, event, done) {
 						return
 					}
@@ -226,7 +229,7 @@ func decodeKeyChunks(chunks <-chan inputChunk, events chan<- keyEvent, done <-ch
 				continue
 			}
 			if chunk.err != nil {
-				sendKeyEvent(events, keyEvent{kind: keyInputErr, err: chunk.err}, done)
+				sendKeyEvent(events, Event{Kind: KindInputErr, Err: chunk.err}, done)
 				return
 			}
 			if chunk.eof {
@@ -250,7 +253,7 @@ func decodeKeyChunks(chunks <-chan inputChunk, events chan<- keyEvent, done <-ch
 	}
 }
 
-func sendKeyEvent(events chan<- keyEvent, event keyEvent, done <-chan struct{}) bool {
+func sendKeyEvent(events chan<- Event, event Event, done <-chan struct{}) bool {
 	select {
 	case events <- event:
 		return true
@@ -274,18 +277,18 @@ func suffixPrefixLen(data, marker []byte) int {
 
 // parseNextKey parses at most one key from buf. It returns the event, how many
 // bytes were consumed, and whether more input is required.
-func parseNextKey(buf []byte, eof bool) (keyEvent, int, parseStatus) {
+func parseNextKey(buf []byte, eof bool) (Event, int, parseStatus) {
 	if len(buf) == 0 {
-		return keyEvent{}, 0, parseNeedMore
+		return Event{}, 0, parseNeedMore
 	}
 
 	b := buf[0]
 	if b == 0x1b {
 		if len(buf) == 1 {
 			if eof {
-				return keyEvent{kind: keyIgnored}, 1, parseComplete
+				return Event{Kind: KindIgnored}, 1, parseComplete
 			}
-			return keyEvent{}, 0, parseNeedMore
+			return Event{}, 0, parseNeedMore
 		}
 
 		switch buf[1] {
@@ -295,128 +298,128 @@ func parseNextKey(buf []byte, eof bool) (keyEvent, int, parseStatus) {
 				if c >= 0x40 && c <= 0x7e {
 					seq := string(buf[2 : i+1])
 					if seq == "200~" {
-						return keyEvent{}, i + 1, parsePasteStart
+						return Event{}, i + 1, parsePasteStart
 					}
 					return decodeCSI(seq), i + 1, parseComplete
 				}
 				if c < 0x20 || c > 0x3f {
 					// Malformed CSI: drop the introducer and let the rest be
 					// handled as ordinary input.
-					return keyEvent{kind: keyIgnored}, 2, parseComplete
+					return Event{Kind: KindIgnored}, 2, parseComplete
 				}
 			}
 			if eof {
-				return keyEvent{kind: keyIgnored}, len(buf), parseComplete
+				return Event{Kind: KindIgnored}, len(buf), parseComplete
 			}
-			return keyEvent{}, 0, parseNeedMore
+			return Event{}, 0, parseNeedMore
 
 		case 'O':
 			if len(buf) < 3 {
 				if eof {
-					return keyEvent{kind: keyIgnored}, len(buf), parseComplete
+					return Event{Kind: KindIgnored}, len(buf), parseComplete
 				}
-				return keyEvent{}, 0, parseNeedMore
+				return Event{}, 0, parseNeedMore
 			}
 			return decodeSS3(buf[2]), 3, parseComplete
 
 		case '\r', '\n':
 			// Typically Alt+Enter; treat it as a newline like Enter.
-			return keyEvent{kind: keyNewline}, 2, parseComplete
+			return Event{Kind: KindNewline}, 2, parseComplete
 
 		case 0x7f, 0x08:
-			return keyEvent{kind: keyDeleteWordBack}, 2, parseComplete
+			return Event{Kind: KindDeleteWordBack}, 2, parseComplete
 		}
 
 		// Alt+<key> sequences are ignored rather than leaking their bytes into
 		// the message buffer.
 		if buf[1] < 0x80 {
-			return keyEvent{kind: keyIgnored}, 2, parseComplete
+			return Event{Kind: KindIgnored}, 2, parseComplete
 		}
 		if !utf8.FullRune(buf[1:]) {
 			if eof {
-				return keyEvent{kind: keyIgnored}, len(buf), parseComplete
+				return Event{Kind: KindIgnored}, len(buf), parseComplete
 			}
-			return keyEvent{}, 0, parseNeedMore
+			return Event{}, 0, parseNeedMore
 		}
 		_, size := utf8.DecodeRune(buf[1:])
-		return keyEvent{kind: keyIgnored}, 1 + size, parseComplete
+		return Event{Kind: KindIgnored}, 1 + size, parseComplete
 	}
 
 	if b < 0x20 || b == 0x7f {
 		return controlKey(b), 1, parseComplete
 	}
 	if b < 0x80 {
-		return keyEvent{kind: keyRune, text: string(rune(b))}, 1, parseComplete
+		return Event{Kind: KindRune, Text: string(rune(b))}, 1, parseComplete
 	}
 
 	if !utf8.FullRune(buf) {
 		if eof {
-			return keyEvent{kind: keyIgnored}, len(buf), parseComplete
+			return Event{Kind: KindIgnored}, len(buf), parseComplete
 		}
-		return keyEvent{}, 0, parseNeedMore
+		return Event{}, 0, parseNeedMore
 	}
 	r, size := utf8.DecodeRune(buf)
 	if r == utf8.RuneError && size == 1 {
-		return keyEvent{kind: keyIgnored}, 1, parseComplete
+		return Event{Kind: KindIgnored}, 1, parseComplete
 	}
-	return keyEvent{kind: keyRune, text: string(r)}, size, parseComplete
+	return Event{Kind: KindRune, Text: string(r)}, size, parseComplete
 }
 
-func controlKey(b byte) keyEvent {
+func controlKey(b byte) Event {
 	switch b {
 	case '\r':
-		return keyEvent{kind: keyNewline}
+		return Event{Kind: KindNewline}
 	case '\n':
-		return keyEvent{kind: keySubmit}
+		return Event{Kind: KindSubmit}
 	case 0x03:
-		return keyEvent{kind: keyInterrupt}
+		return Event{Kind: KindInterrupt}
 	case 0x04:
-		return keyEvent{kind: keyDisconnect}
+		return Event{Kind: KindDisconnect}
 	case 0x7f, 0x08:
-		return keyEvent{kind: keyBackspace}
+		return Event{Kind: KindBackspace}
 	case '\t':
-		return keyEvent{kind: keyTab}
+		return Event{Kind: KindTab}
 	case 0x01:
-		return keyEvent{kind: keyHome}
+		return Event{Kind: KindHome}
 	case 0x05:
-		return keyEvent{kind: keyEnd}
+		return Event{Kind: KindEnd}
 	case 0x02:
-		return keyEvent{kind: keyLeft}
+		return Event{Kind: KindLeft}
 	case 0x06:
-		return keyEvent{kind: keyRight}
+		return Event{Kind: KindRight}
 	case 0x0b:
-		return keyEvent{kind: keyKillToEnd}
+		return Event{Kind: KindKillToEnd}
 	case 0x15:
-		return keyEvent{kind: keyClearBeforeCursor}
+		return Event{Kind: KindClearBeforeCursor}
 	case 0x17:
-		return keyEvent{kind: keyDeleteWordBack}
+		return Event{Kind: KindDeleteWordBack}
 	default:
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 }
 
-func decodeSS3(final byte) keyEvent {
+func decodeSS3(final byte) Event {
 	switch final {
 	case 'A':
-		return keyEvent{kind: keyUp}
+		return Event{Kind: KindUp}
 	case 'B':
-		return keyEvent{kind: keyDown}
+		return Event{Kind: KindDown}
 	case 'C':
-		return keyEvent{kind: keyRight}
+		return Event{Kind: KindRight}
 	case 'D':
-		return keyEvent{kind: keyLeft}
+		return Event{Kind: KindLeft}
 	case 'H':
-		return keyEvent{kind: keyHome}
+		return Event{Kind: KindHome}
 	case 'F':
-		return keyEvent{kind: keyEnd}
+		return Event{Kind: KindEnd}
 	default:
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 }
 
-func decodeCSI(seq string) keyEvent {
+func decodeCSI(seq string) Event {
 	if seq == "" {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 	final := seq[len(seq)-1]
 	raw := seq[:len(seq)-1]
@@ -428,29 +431,29 @@ func decodeCSI(seq string) keyEvent {
 
 	switch final {
 	case 'A':
-		return keyEvent{kind: keyUp}
+		return Event{Kind: KindUp}
 	case 'B':
-		return keyEvent{kind: keyDown}
+		return Event{Kind: KindDown}
 	case 'C':
-		return keyEvent{kind: keyRight}
+		return Event{Kind: KindRight}
 	case 'D':
-		return keyEvent{kind: keyLeft}
+		return Event{Kind: KindLeft}
 	case 'H':
-		return keyEvent{kind: keyHome}
+		return Event{Kind: KindHome}
 	case 'F':
-		return keyEvent{kind: keyEnd}
+		return Event{Kind: KindEnd}
 	case 'u':
 		return decodeCSIu(params)
 	case '~':
 		return decodeCSITilde(params)
 	default:
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 }
 
-func decodeCSIu(params []string) keyEvent {
+func decodeCSIu(params []string) Event {
 	if len(params) == 0 {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 
 	// xterm modifyOtherKeys alternate format: CSI 27 ; modifier ; key u
@@ -459,7 +462,7 @@ func decodeCSIu(params []string) keyEvent {
 			mods, _ := parseModifierField(params[1])
 			code, ok := leadingInt(params[2])
 			if !ok {
-				return keyEvent{kind: keyIgnored}
+				return Event{Kind: KindIgnored}
 			}
 			return csiKeyEvent(code, mods, "")
 		}
@@ -467,7 +470,7 @@ func decodeCSIu(params []string) keyEvent {
 
 	code, ok := leadingInt(params[0])
 	if !ok {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 
 	mods, eventType := 1, 1
@@ -475,7 +478,7 @@ func decodeCSIu(params []string) keyEvent {
 		mods, eventType = parseModifierField(params[1])
 	}
 	if eventType == 3 {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 
 	text := ""
@@ -485,13 +488,13 @@ func decodeCSIu(params []string) keyEvent {
 	return csiKeyEvent(code, mods, text)
 }
 
-func decodeCSITilde(params []string) keyEvent {
+func decodeCSITilde(params []string) Event {
 	if len(params) == 0 {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 	first, ok := leadingInt(params[0])
 	if !ok {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 
 	// xterm modifyOtherKeys format: CSI 27 ; modifier ; key ~
@@ -499,7 +502,7 @@ func decodeCSITilde(params []string) keyEvent {
 		mods, _ := parseModifierField(params[1])
 		code, ok := leadingInt(params[2])
 		if !ok {
-			return keyEvent{kind: keyIgnored}
+			return Event{Kind: KindIgnored}
 		}
 		return csiKeyEvent(code, mods, "")
 	}
@@ -509,24 +512,24 @@ func decodeCSITilde(params []string) keyEvent {
 		mods, eventType = parseModifierField(params[1])
 	}
 	if eventType == 3 {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 
 	switch first {
 	case 1, 7:
-		return keyEvent{kind: keyHome}
+		return Event{Kind: KindHome}
 	case 3:
-		return keyEvent{kind: keyDelete}
+		return Event{Kind: KindDelete}
 	case 4, 8:
-		return keyEvent{kind: keyEnd}
+		return Event{Kind: KindEnd}
 	case 13, 57414:
 		// With no modifier parameter, CSI 13~ is F3, not Enter.
 		if len(params) >= 2 {
 			return csiKeyEvent(first, mods, "")
 		}
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	default:
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 }
 
@@ -582,7 +585,7 @@ func parseInt(raw string) (int, bool) {
 
 // csiKeyEvent translates a decoded key code plus modifier bitmask (1 + Shift,
 // Alt, Ctrl, Super, ...) into an editor action. Caps/Num lock bits are ignored.
-func csiKeyEvent(code, mods int, text string) keyEvent {
+func csiKeyEvent(code, mods int, text string) Event {
 	bits := mods - 1
 	if bits < 0 {
 		bits = 0
@@ -595,92 +598,92 @@ func csiKeyEvent(code, mods int, text string) keyEvent {
 	switch code {
 	case 13, 57414: // Enter / keypad Enter
 		if ctrl {
-			return keyEvent{kind: keySubmit}
+			return Event{Kind: KindSubmit}
 		}
-		return keyEvent{kind: keyNewline}
+		return Event{Kind: KindNewline}
 	case 27: // Escape
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	case 127, 8: // Backspace
 		if ctrl || alt {
-			return keyEvent{kind: keyDeleteWordBack}
+			return Event{Kind: KindDeleteWordBack}
 		}
-		return keyEvent{kind: keyBackspace}
+		return Event{Kind: KindBackspace}
 	case 9: // Tab
 		if shift || ctrl {
-			return keyEvent{kind: keyIgnored}
+			return Event{Kind: KindIgnored}
 		}
-		return keyEvent{kind: keyTab}
+		return Event{Kind: KindTab}
 	case 32: // Space
 		if ctrl || alt || super {
-			return keyEvent{kind: keyIgnored}
+			return Event{Kind: KindIgnored}
 		}
-		return keyEvent{kind: keyRune, text: " "}
+		return Event{Kind: KindRune, Text: " "}
 	case 57350, 57417: // Left / KP_Left
-		return keyEvent{kind: keyLeft}
+		return Event{Kind: KindLeft}
 	case 57351, 57418: // Right / KP_Right
-		return keyEvent{kind: keyRight}
+		return Event{Kind: KindRight}
 	case 57352, 57419: // Up / KP_Up
-		return keyEvent{kind: keyUp}
+		return Event{Kind: KindUp}
 	case 57353, 57420: // Down / KP_Down
-		return keyEvent{kind: keyDown}
+		return Event{Kind: KindDown}
 	case 57356, 57423: // Home / KP_Home
-		return keyEvent{kind: keyHome}
+		return Event{Kind: KindHome}
 	case 57357, 57424: // End / KP_End
-		return keyEvent{kind: keyEnd}
+		return Event{Kind: KindEnd}
 	case 57349, 57426: // Delete / KP_Delete
-		return keyEvent{kind: keyDelete}
+		return Event{Kind: KindDelete}
 	}
 
 	if ctrl {
 		return controlChord(code)
 	}
 	if alt || super {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 	if text != "" {
-		return keyEvent{kind: keyRune, text: text}
+		return Event{Kind: KindRune, Text: text}
 	}
 	if code < 32 || code == 127 || code > unicode.MaxRune {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 
 	r := rune(code)
 	if shift && r >= 'a' && r <= 'z' {
 		r -= 'a' - 'A'
 	}
-	return keyEvent{kind: keyRune, text: string(r)}
+	return Event{Kind: KindRune, Text: string(r)}
 }
 
-func controlChord(code int) keyEvent {
+func controlChord(code int) Event {
 	if code < 0 || code > unicode.MaxRune {
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 	switch unicode.ToLower(rune(code)) {
 	case 'a':
-		return keyEvent{kind: keyHome}
+		return Event{Kind: KindHome}
 	case 'b':
-		return keyEvent{kind: keyLeft}
+		return Event{Kind: KindLeft}
 	case 'c':
-		return keyEvent{kind: keyInterrupt}
+		return Event{Kind: KindInterrupt}
 	case 'd':
-		return keyEvent{kind: keyDisconnect}
+		return Event{Kind: KindDisconnect}
 	case 'e':
-		return keyEvent{kind: keyEnd}
+		return Event{Kind: KindEnd}
 	case 'f':
-		return keyEvent{kind: keyRight}
+		return Event{Kind: KindRight}
 	case 'h':
-		return keyEvent{kind: keyBackspace}
+		return Event{Kind: KindBackspace}
 	case 'j':
-		return keyEvent{kind: keySubmit}
+		return Event{Kind: KindSubmit}
 	case 'k':
-		return keyEvent{kind: keyKillToEnd}
+		return Event{Kind: KindKillToEnd}
 	case 'm':
-		return keyEvent{kind: keyNewline}
+		return Event{Kind: KindNewline}
 	case 'u':
-		return keyEvent{kind: keyClearBeforeCursor}
+		return Event{Kind: KindClearBeforeCursor}
 	case 'w':
-		return keyEvent{kind: keyDeleteWordBack}
+		return Event{Kind: KindDeleteWordBack}
 	default:
-		return keyEvent{kind: keyIgnored}
+		return Event{Kind: KindIgnored}
 	}
 }

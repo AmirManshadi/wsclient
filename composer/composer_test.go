@@ -1,31 +1,15 @@
-package main
+package composer
 
 import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/AmirManshadi/wsclient/keys"
 )
 
 type fakeTerminal struct {
-	enabled      bool
-	enableCount  int
-	disableCount int
-	width        int
-	enableErr    error
-}
-
-func (f *fakeTerminal) Enable() error {
-	f.enableCount++
-	if f.enableErr != nil {
-		return f.enableErr
-	}
-	f.enabled = true
-	return nil
-}
-
-func (f *fakeTerminal) Disable() {
-	f.disableCount++
-	f.enabled = false
+	width int
 }
 
 func (f *fakeTerminal) Width() int {
@@ -156,19 +140,19 @@ func TestLayoutComposerClampsTinyWidth(t *testing.T) {
 func TestComposerDrawRedrawAndPrintAbove(t *testing.T) {
 	var out bytes.Buffer
 	term := &fakeTerminal{width: 40}
-	comp := newComposer(&out, term)
+	comp := New(&out, term)
 
-	comp.draw()
+	comp.Draw()
 	drawOut := out.String()
 	if !strings.Contains(drawOut, "> ") || !strings.HasSuffix(drawOut, "\x1b[2C\x1b[?25h") {
 		t.Fatalf("initial draw = %q, want prompt with cursor after it", drawOut)
 	}
 
-	comp.applyKey(keyEvent{kind: keyRune, text: "hello"})
-	comp.applyKey(keyEvent{kind: keyNewline})
-	comp.applyKey(keyEvent{kind: keyRune, text: "world"})
+	comp.ApplyKey(keys.Event{Kind: keys.KindRune, Text: "hello"})
+	comp.ApplyKey(keys.Event{Kind: keys.KindNewline})
+	comp.ApplyKey(keys.Event{Kind: keys.KindRune, Text: "world"})
 	out.Reset()
-	comp.redraw()
+	comp.Redraw()
 	wantRows := "> hello\r\n  world\r\x1b[7C\x1b[?25h"
 	if got := out.String(); !strings.Contains(got, wantRows) {
 		t.Fatalf("redraw = %q, want it to contain %q", got, wantRows)
@@ -178,7 +162,7 @@ func TestComposerDrawRedrawAndPrintAbove(t *testing.T) {
 	}
 
 	out.Reset()
-	comp.printAbove("Response (text)\n---------------\nhi\n\n")
+	comp.PrintAbove("Response (text)\n---------------\nhi\n\n")
 	got := out.String()
 	clearIdx := strings.Index(got, "\x1b[J")
 	textIdx := strings.Index(got, "Response (text)\n---------------\nhi\n\n")
@@ -191,15 +175,15 @@ func TestComposerDrawRedrawAndPrintAbove(t *testing.T) {
 func TestComposerPrintAboveMovesUpFromLowerCursorRow(t *testing.T) {
 	var out bytes.Buffer
 	term := &fakeTerminal{width: 40}
-	comp := newComposer(&out, term)
-	comp.ed = testEditor("first\nsecond", 8) // cursor on second row
-	comp.draw()
+	comp := New(&out, term)
+	comp.ed.InsertText("first\nsecond") // cursor on second row
+	comp.Draw()
 	if comp.cursorRow != 1 {
 		t.Fatalf("cursorRow after draw = %d, want 1", comp.cursorRow)
 	}
 
 	out.Reset()
-	comp.printAbove("above\n")
+	comp.PrintAbove("above\n")
 	wantPrefix := "\x1b[?25l\x1b[1A\r\x1b[Jabove\n"
 	if !strings.HasPrefix(out.String(), wantPrefix) {
 		t.Fatalf("printAbove output = %q, want prefix %q", out.String(), wantPrefix)
@@ -212,12 +196,12 @@ func TestComposerPrintAboveMovesUpFromLowerCursorRow(t *testing.T) {
 func TestComposerAfterSend(t *testing.T) {
 	var out bytes.Buffer
 	term := &fakeTerminal{width: 40}
-	comp := newComposer(&out, term)
-	comp.ed = testEditor("hello\nworld", 5)
-	comp.draw()
+	comp := New(&out, term)
+	comp.ed.InsertText("hello\nworld")
+	comp.Draw()
 	out.Reset()
 
-	comp.afterSend("hello\nworld")
+	comp.AfterSend("hello\nworld")
 	got := out.String()
 	wantTranscript := "> hello\n  world\n\n"
 	if !strings.Contains(got, wantTranscript) {
@@ -229,20 +213,21 @@ func TestComposerAfterSend(t *testing.T) {
 	if !strings.HasSuffix(got, "\x1b[?25l> \r\x1b[2C\x1b[?25h") {
 		t.Fatalf("afterSend should finish by drawing a fresh prompt, got suffix:\n%q", got[max(0, len(got)-60):])
 	}
-	if comp.value() != "" || comp.ed.cursor != 0 {
-		t.Fatalf("editor after send: value=%q cursor=%d, want empty/0", comp.value(), comp.ed.cursor)
+	_, cursor := comp.ed.Snapshot()
+	if comp.Value() != "" || cursor != 0 {
+		t.Fatalf("editor after send: value=%q cursor=%d, want empty/0", comp.Value(), cursor)
 	}
 }
 
 func TestComposerCloseRestoresCursor(t *testing.T) {
 	var out bytes.Buffer
 	term := &fakeTerminal{width: 40}
-	comp := newComposer(&out, term)
-	comp.ed = testEditor("draft", 5)
-	comp.draw()
+	comp := New(&out, term)
+	comp.ed.InsertText("draft")
+	comp.Draw()
 	out.Reset()
 
-	comp.close()
+	comp.Close()
 	got := out.String()
 	if !strings.Contains(got, "\x1b[J") || !strings.HasSuffix(got, "\x1b[?25h") {
 		t.Fatalf("close output = %q, want erase + show cursor", got)
@@ -255,44 +240,24 @@ func TestComposerCloseRestoresCursor(t *testing.T) {
 func TestComposerApplyKeyAndNoOp(t *testing.T) {
 	var out bytes.Buffer
 	term := &fakeTerminal{width: 40}
-	comp := newComposer(&out, term)
-	if comp.applyKey(keyEvent{kind: keyUp}) {
+	comp := New(&out, term)
+	if comp.ApplyKey(keys.Event{Kind: keys.KindUp}) {
 		t.Fatal("Up on empty editor should not change anything")
 	}
-	if comp.applyKey(keyEvent{kind: keyPaste, text: "a\r\nb\t"}) != true {
+	if comp.ApplyKey(keys.Event{Kind: keys.KindPaste, Text: "a\r\nb\t"}) != true {
 		t.Fatal("paste should change the editor")
 	}
-	if got := comp.value(); got != "a\nb    " {
+	if got := comp.Value(); got != "a\nb    " {
 		t.Fatalf("value after paste = %q, want %q", got, "a\nb    ")
 	}
-	if comp.applyKey(keyEvent{kind: keyBackspace}) != true {
+	if comp.ApplyKey(keys.Event{Kind: keys.KindBackspace}) != true {
 		t.Fatal("backspace should change the editor")
 	}
-	if got := comp.value(); got != "a\nb   " {
+	if got := comp.Value(); got != "a\nb   " {
 		t.Fatalf("value after backspace = %q, want %q", got, "a\nb   ")
 	}
-	if comp.applyKey(keyEvent{kind: keySubmit}) {
+	if comp.ApplyKey(keys.Event{Kind: keys.KindSubmit}) {
 		t.Fatal("submit is handled by the session and should not modify the editor")
-	}
-}
-
-func TestCRLFWriter(t *testing.T) {
-	var out bytes.Buffer
-	w := &crlfWriter{w: &out}
-
-	if n, err := w.Write([]byte("one\ntwo\r\nthree")); err != nil || n != len("one\ntwo\r\nthree") {
-		t.Fatalf("Write() = (%d,%v), want (%d,nil)", n, err, len("one\ntwo\r\nthree"))
-	}
-	out.Reset()
-	// First chunk ends in CR, so the next LF is not doubled.
-	if _, err := w.Write([]byte("a\r")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write([]byte("\nb\nc")); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := out.String(), "a\r\nb\r\nc"; got != want {
-		t.Fatalf("output = %q, want %q", got, want)
 	}
 }
 
