@@ -33,6 +33,43 @@ type inputEvent struct {
 	err  error
 }
 
+// shutdownState coordinates the WebSocket close handshake for a session.
+type shutdownState struct {
+	conn     *websocket.Conn
+	waiting  bool
+	exitCode int
+	timer    *time.Timer
+	timerC   <-chan time.Time
+}
+
+// begin sends the normal close frame once and starts the close-handshake
+// deadline. It reports whether this call started the shutdown.
+func (s *shutdownState) begin(exitCode int) bool {
+	if s.waiting {
+		return false
+	}
+	s.waiting = true
+	s.exitCode = exitCode
+
+	closeFrame := websocket.FormatCloseMessage(websocket.CloseNormalClosure, "")
+	err := s.conn.WriteControl(websocket.CloseMessage, closeFrame, time.Now().Add(controlWriteWait))
+	if err != nil && !errors.Is(err, websocket.ErrCloseSent) {
+		// The close frame could not be sent; unblock the reader so the session
+		// can still finish.
+		_ = s.conn.Close()
+	}
+
+	s.timer = time.NewTimer(closeHandshakeWait)
+	s.timerC = s.timer.C
+	return true
+}
+
+func (s *shutdownState) stop() {
+	if s.timer != nil {
+		s.timer.Stop()
+	}
+}
+
 // readServerEvents is the only goroutine that reads from the connection.
 func readServerEvents(conn *websocket.Conn, events chan<- serverEvent, done <-chan struct{}) {
 	for {
@@ -123,41 +160,22 @@ func runSession(ctx context.Context, conn *websocket.Conn, input *bufio.Reader, 
 	go readServerEvents(conn, serverEvents, done)
 	go readInputEvents(input, inputEvents, done)
 
+	shutdown := shutdownState{conn: conn}
+	defer shutdown.stop()
+
 	var (
-		closing     bool
-		pendingExit int
-		closeTimer  *time.Timer
-		closeTimerC <-chan time.Time
-		ctxDone     <-chan struct{}   = ctx.Done()
-		inputC      <-chan inputEvent = inputEvents
+		ctxDone <-chan struct{}   = ctx.Done()
+		inputC  <-chan inputEvent = inputEvents
 	)
-	defer func() {
-		if closeTimer != nil {
-			closeTimer.Stop()
-		}
-	}()
 
 	beginClosing := func(exitCode int) {
-		if closing {
+		if !shutdown.begin(exitCode) {
 			return
 		}
-		closing = true
-		pendingExit = exitCode
 		// Disable these cases: a closed context stays ready forever, and any
 		// further input must not be sent once the close frame is on the wire.
 		ctxDone = nil
 		inputC = nil
-
-		closeFrame := websocket.FormatCloseMessage(websocket.CloseNormalClosure, "")
-		err := conn.WriteControl(websocket.CloseMessage, closeFrame, time.Now().Add(controlWriteWait))
-		if err != nil && !errors.Is(err, websocket.ErrCloseSent) {
-			// The close frame could not be sent; unblock the reader so the
-			// session can still finish.
-			_ = conn.Close()
-		}
-
-		closeTimer = time.NewTimer(closeHandshakeWait)
-		closeTimerC = closeTimer.C
 	}
 
 	for {
@@ -191,17 +209,17 @@ func runSession(ctx context.Context, conn *websocket.Conn, input *bufio.Reader, 
 		case event := <-serverEvents:
 			switch {
 			case event.closed:
-				if closing {
+				if shutdown.waiting {
 					fmt.Fprintln(out, formatClose("Connection closed", event.closeCode, event.closeText))
 				} else {
 					fmt.Fprintln(out, formatClose("Connection closed by server", event.closeCode, event.closeText))
 				}
-				return pendingExit
+				return shutdown.exitCode
 
 			case event.err != nil:
-				if closing {
+				if shutdown.waiting {
 					fmt.Fprintln(out, "Disconnected.")
-					return pendingExit
+					return shutdown.exitCode
 				}
 				fmt.Fprintf(errOut, "Error: connection lost: %v\n", event.err)
 				return 1
@@ -212,9 +230,9 @@ func runSession(ctx context.Context, conn *websocket.Conn, input *bufio.Reader, 
 				writeServerMessage(out, event.msgType, event.data)
 			}
 
-		case <-closeTimerC:
+		case <-shutdown.timerC:
 			// The server did not answer the close handshake in time.
-			return pendingExit
+			return shutdown.exitCode
 		}
 	}
 }

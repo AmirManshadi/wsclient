@@ -86,14 +86,22 @@ func parseFlags(args []string) (cfg config, help bool, err error) {
 func printUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage: wsc [options] [ws://host/path]
 
-Connects to a WebSocket server and sends each line read from standard input
-as one plain-text message. If no URL is supplied, wsc prompts for one.
-End the input (Ctrl+D) or press Ctrl+C to close the connection gracefully.
+Connects to a WebSocket server and sends plain-text messages. In an
+interactive terminal, Enter adds a line break and Ctrl+Enter sends the
+composed message. Piped input is sent one line per message. If no URL is
+supplied, wsc prompts for one.
 
 Options:
   -H, --header "Name: Value"   Add a request header (repeatable).
   -timeout duration            Handshake timeout (default 10s; 0 disables).
   -h, --help                   Show this help.
+
+Interactive input:
+  Enter          Insert a newline.
+  Ctrl+Enter     Send the whole composed message (Ctrl+J also works).
+  Arrow keys     Move the cursor; Home/End jump within the current line.
+  Backspace      Delete before the cursor; Delete removes after it.
+  Ctrl+D         Disconnect gracefully. Ctrl+C interrupts and closes.
 
 Handshake headers (Upgrade, Connection, Sec-WebSocket-Key,
 Sec-WebSocket-Version, Sec-WebSocket-Extensions) and request framing headers
@@ -176,7 +184,16 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	}
 
 	writeSection(out, "Response Headers", formatResponseHeaders(resp))
-	fmt.Fprintln(out, "Connected. Type a message and press Enter to send it. Press Ctrl+D to disconnect.")
 
+	// Use the full-screen-free composer only when both ends are terminals.
+	// Redirected or piped input keeps the simple line-per-message mode.
+	inFD, inIsTerminal := terminalFD(in)
+	_, outIsTerminal := terminalFD(out)
+	if inIsTerminal && outIsTerminal {
+		fmt.Fprintln(out, connectedInteractiveMessage)
+		return runInteractiveSession(ctx, conn, input, out, errOut, &rawTerminal{fd: inFD, out: out})
+	}
+
+	fmt.Fprintln(out, connectedPipedMessage)
 	return runSession(ctx, conn, input, out, errOut)
 }
