@@ -11,6 +11,10 @@ All notable changes to this project are documented in this file. The format is b
 - Bracketed paste inserts multi-line text into the draft, Ctrl+A/E/U/K/W and Backspace/Delete editing shortcuts, sent-message transcript lines, and redrawing of the composer when server messages arrive asynchronously.
 - Piped and redirected input keeps the one-line-per-message behavior.
 
+### Changed
+
+- Split the CLI into decoupled packages: `cli`, `headers`, `wsurl`, `keys`, `editor`, `composer`, `terminal`, and `session`, with `cmd/wsc` as a thin entrypoint. CLI behavior and the install path are unchanged.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added

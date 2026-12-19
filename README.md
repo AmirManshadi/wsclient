@@ -144,7 +144,19 @@ Exit codes:
 
 ## Development
 
-The module is `github.com/AmirManshadi/wsclient` and the CLI source lives in `cmd/wsc`. Release history is in [CHANGELOG.md](CHANGELOG.md).
+The module is `github.com/AmirManshadi/wsclient`. The CLI entrypoint in `cmd/wsc` delegates to the `cli` package. Release history is in [CHANGELOG.md](CHANGELOG.md).
+
+Package layout:
+
+- `cli` — flag parsing, usage text, URL prompting, dialing, header sections, and choosing piped vs interactive sessions.
+- `headers` — request-header parsing/validation and request/response header formatting.
+- `wsurl` — `ws://`/`wss://` URL validation and prompting.
+- `keys` — decodes raw terminal bytes into key events (UTF-8, legacy ANSI/SS3, kitty CSI-u, xterm `modifyOtherKeys`, and bracketed paste).
+- `editor` — rune-aware multiline editing state.
+- `composer` — maps key events to editor actions and renders/redraws the terminal composer with wrapping and cursor placement.
+- `terminal` — raw mode, keyboard-mode negotiation, terminal detection and size, and raw-mode-friendly CRLF output.
+- `session` — piped and interactive WebSocket session loops, response sections, server events, and close handshakes.
+- `cmd/wsc` — thin `main` package that calls `cli.Main`.
 
 ```bash
 go test ./...
