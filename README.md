@@ -1,8 +1,8 @@
 # wsc
 
-A small command-line WebSocket client written in Go. It connects to a `ws://` or `wss://` URL, displays the request headers it sends, and prints the server's response headers and incoming messages in separate sections. Every line you type is sent as one plain-text WebSocket message.
+A small command-line WebSocket client written in Go. It connects to a `ws://` or `wss://` URL, displays the request headers it sends, and prints the server's response headers and incoming messages in separate sections. In a terminal you can compose multi-line plain-text messages with arrow-key editing and send them with Ctrl+Enter; piped input sends one line per message.
 
-There is no GUI or TUI: it is a plain stdin/stdout program that also works with piped input.
+It stays on stdin/stdout with no separate window and also works with piped input.
 
 ## Install
 
@@ -19,6 +19,8 @@ From a checkout of this repository, use `go install ./cmd/wsc`. To build a local
 ```bash
 go build -o wsc ./cmd/wsc
 ```
+
+> The interactive composer is newer than `v0.1.0` (see [Unreleased](CHANGELOG.md)). Until the next version is tagged, install from a checkout with `go install ./cmd/wsc` to use it.
 
 ## Usage
 
@@ -37,7 +39,7 @@ If no URL is provided on the command line, `wsc` prompts for one. Flags must com
 Examples:
 
 ```bash
-# Connect and type messages interactively; Ctrl+D (or Ctrl+C) disconnects.
+# Connect and compose messages; Enter adds a newline and Ctrl+Enter sends.
 wsc ws://localhost:8080/echo
 
 # Configure request headers.
@@ -83,8 +85,9 @@ Connection: Upgrade
 Sec-Websocket-Accept: 5hsEAC8I5s6BX0OuQ/27B1slgRQ=
 Upgrade: websocket
 
-Connected. Type a message and press Enter to send it. Press Ctrl+D to disconnect.
-hello
+Connected. Enter adds a line break; Ctrl+Enter sends; arrow keys move; Ctrl+D disconnects.
+> hello
+
 Response (text)
 ---------------
 echo: hello
@@ -104,9 +107,29 @@ Notes on the headers:
 
 ## Session behavior
 
-- Each input line becomes one `TextMessage`; WebSocket frames are not sent until you press Enter. A final line without a trailing newline is still sent, and blank lines are sent as empty text messages.
+### Interactive terminal input
+
+When both stdin and stdout are terminals, `wsc` shows a composer below the output once connected:
+
+- Type to edit the draft. Left/Right move by one character, Up/Down move between lines at the same column, Home/End jump within the current line, and Backspace/Delete edit around the cursor.
+- **Enter inserts a newline.** **Ctrl+Enter sends** the whole composed message as one `TextMessage`; embedded newlines are preserved. Ctrl+J also sends as a fallback.
+- After sending, the message is recorded in the transcript as `> first line` with continuation lines prefixed by two spaces. A fresh prompt is drawn underneath.
+- Ctrl+A/E jump to line start/end, Ctrl+U clears to line start, Ctrl+K kills to line end, Ctrl+W (and Ctrl/Alt+Backspace where reported by the terminal) deletes the previous word, and Tab inserts four spaces.
+- Bracketed paste inserts pasted text into the draft instead of interpreting it as keystrokes; CRLF/CR line endings become newlines and tabs expand to four spaces. Pasted text is not sent until Ctrl+Enter.
+- Ctrl+D sends a normal close (`1000`) and exits with code `0`. Ctrl+C closes the connection and exits with code `130`; any unsent draft is discarded.
+- Server messages, including unsolicited ones, are printed above the composer and the draft is redrawn below them.
+
+To distinguish Ctrl+Enter from Enter, `wsc` requests the kitty keyboard protocol's disambiguation mode and xterm's `modifyOtherKeys` level 1 while the composer is active, then restores the terminal on exit. Kitty, Ghostty, Alacritty, foot, iTerm2, Windows Terminal, xterm, mintty, and VS Code (with Kitty keyboard protocol enabled) honor this automatically; WezTerm requires `enable_kitty_keyboard = true`, and tmux requires `extended-keys on` with `extended-keys-format csi-u`. On terminals that cannot report Ctrl+Enter separately, Ctrl+J sends instead. Reliable multi-line paste needs bracketed paste support in the terminal.
+
+### Piped or redirected input
+
+- When stdin is a pipe (or stdout is not a terminal), each line is sent immediately as one `TextMessage`; there is no composer. A final line without a trailing newline is still sent, and blank lines are sent as empty text messages.
+- Reaching end of input closes the connection the same way as Ctrl+D after processing replies already in flight.
+
+### Connection behavior
+
 - Server messages can arrive at any time, including before your first input and while waiting for input; they are printed as they arrive.
-- Pressing Ctrl+D (end of input) or Ctrl+C sends a normal WebSocket close (`1000`) and waits briefly for the server's close reply. Piped input closes the same way after the last line, after processing replies already in flight.
+- Ctrl+C (`SIGINT`) or `SIGTERM` sends a normal WebSocket close (`1000`) and waits briefly for the server's close reply.
 - If the server sends a close frame, the close code and reason are printed. An abrupt transport failure (for example the server drops the TCP connection, reported by `gorilla/websocket` as synthetic code `1006`) is treated as an error rather than a clean close.
 - The client honors the standard `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` environment variables through Go's `http.ProxyFromEnvironment`.
 
